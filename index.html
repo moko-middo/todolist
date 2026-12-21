@@ -143,6 +143,7 @@
   .btn.sub { background: var(--accent-soft); color: var(--accent); }
   .data label { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
   .data select { font: inherit; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); max-width: 100%; }
+  .data textarea { width: 100%; font: inherit; font-size: 14px; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); margin-bottom: 8px; }
   .data .note { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
 </style>
 </head>
@@ -188,6 +189,9 @@
         <button class="btn sub" id="importBtn">ファイルから復元</button>
         <input type="file" id="importFile" accept=".json,application/json" class="hidden">
       </div>
+      <p class="note">テキストからまとめて追加（今のリストに追加されます）。<br>［やること］や［お店の名前］の行の下に 1 行ずつ書きます。</p>
+      <textarea id="pasteText" rows="5" placeholder="［やること］&#10;郵便局に行く&#10;［スーパー］&#10;牛乳&#10;卵"></textarea>
+      <div class="row"><button class="btn sub" id="pasteBtn">テキストから追加</button></div>
       <label><input type="checkbox" id="autoFile"> 起動時にバックアップファイルを自動で保存する（前回から変更があるときだけ）</label>
       <p class="note">起動するたびに、ブラウザ内にも最新 10 回分のバックアップを残しています。</p>
       <div class="row">
@@ -451,6 +455,35 @@ $("importFile").addEventListener("change", async (e) => {
     toast("復元しました");
   } catch (err) { alert("読み込めませんでした：" + err.message); }
 });
+// テキストからまとめて追加
+function importText(text) {
+  let target = "todo", added = 0;
+  for (let line of text.split(/\r?\n/)) {
+    line = line.trim().replace(/^[-・*]\s*/, "");
+    if (!line) continue;
+    const h = line.match(/^[\[［【](.+?)[\]］】]$/);
+    if (h) {
+      const name = h[1].trim();
+      if (name === "やること") { target = "todo"; continue; }
+      let st = state.stores.find((x) => x.name === name);
+      if (!st) { st = { id: uid(), name, items: [], collapsed: false }; state.stores.push(st); }
+      target = st.id;
+      continue;
+    }
+    const list = target === "todo" ? state.todos : state.stores.find((x) => x.id === target).items;
+    if (list.some((i) => i.text === line && !i.done)) continue; // 同じものは追加しない
+    list.push({ id: uid(), text: line, done: false });
+    added++;
+  }
+  return added;
+}
+$("pasteBtn").addEventListener("click", () => {
+  const n = importText($("pasteText").value);
+  $("pasteText").value = "";
+  render(); renderData();
+  toast(`${n} 件追加しました`);
+});
+
 $("autoFile").addEventListener("change", (e) => { meta.autoFile = e.target.checked; saveMeta(); });
 $("snapRestore").addEventListener("click", () => {
   const s = snapshots()[$("snapSelect").value];
