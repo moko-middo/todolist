@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f3ee">
+<title>きょうのリスト</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --bg: #f6f3ee;
+    --card: #ffffff;
+    --ink: #2b2a28;
+    --muted: #8b877f;
+    --line: #e8e3da;
+    --accent: #e07a5f;
+    --accent-soft: #fbe9e3;
+    --green: #6a9f7a;
+    --radius: 16px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1b19;
+      --card: #272522;
+      --ink: #eeeae3;
+      --muted: #9a958c;
+      --line: #36332f;
+      --accent: #f0937a;
+      --accent-soft: #3a2a25;
+      --green: #8cc29c;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-tap-highlight-color: transparent;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 24px 16px 96px; }
+  header h1 { font-size: 26px; margin: 8px 4px 2px; letter-spacing: .02em; }
+  header p { margin: 0 4px 20px; color: var(--muted); font-size: 14px; }
+
+  .tabs {
+    display: flex; gap: 6px; background: var(--line); padding: 4px;
+    border-radius: 999px; margin-bottom: 20px; position: sticky; top: 8px; z-index: 5;
+  }
+  .tabs button {
+    flex: 1; border: 0; background: transparent; color: var(--muted);
+    font: inherit; font-weight: 600; padding: 10px; border-radius: 999px; cursor: pointer;
+  }
+  .tabs button.active { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .tabs .count { font-size: 12px; margin-left: 4px; color: var(--accent); }
+
+  .card {
+    background: var(--card); border-radius: var(--radius); padding: 6px 4px;
+    box-shadow: 0 1px 2px rgba(0,0,0,.04); margin-bottom: 14px;
+  }
+  .add {
+    display: flex; gap: 8px; padding: 8px 8px 6px;
+  }
+  .add input {
+    flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+    border-radius: 12px; padding: 11px 14px; font: inherit; outline: none;
+  }
+  .add input:focus { border-color: var(--accent); }
+  .add button, .btn {
+    border: 0; background: var(--accent); color: #fff; font: inherit; font-weight: 700;
+    border-radius: 12px; padding: 0 16px; cursor: pointer; white-space: nowrap;
+  }
+  .btn { padding: 10px 16px; }
+
+  ul { list-style: none; margin: 0; padding: 0; }
+  li.item {
+    display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+    border-top: 1px solid var(--line);
+  }
+  li.item:first-child { border-top: 0; }
+  .check {
+    width: 24px; height: 24px; flex: 0 0 24px; border-radius: 50%;
+    border: 2px solid var(--line); background: transparent; cursor: pointer; padding: 0;
+    display: grid; place-items: center; color: #fff; font-size: 14px; transition: .15s;
+  }
+  li.done .check { background: var(--green); border-color: var(--green); }
+  li.done .check::after { content: "✓"; }
+  .text { flex: 1; word-break: break-word; cursor: pointer; }
+  li.done .text { color: var(--muted); text-decoration: line-through; }
+  .del {
+    border: 0; background: transparent; color: var(--muted); font-size: 20px;
+    cursor: pointer; padding: 0 4px; opacity: .5; line-height: 1;
+  }
+  .del:hover { opacity: 1; color: var(--accent); }
+
+  .empty { color: var(--muted); text-align: center; padding: 18px 12px 14px; font-size: 14px; }
+  .foot { display: flex; justify-content: flex-end; padding: 4px 10px 8px; }
+  .link {
+    border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px;
+    cursor: pointer; padding: 4px;
+  }
+  .link:hover { color: var(--accent); }
+
+  /* 店ごとのカード */
+  .store-head {
+    display: flex; align-items: center; gap: 8px; padding: 10px 12px 4px;
+  }
+  .store-head .name {
+    flex: 1; font-weight: 700; font-size: 17px; cursor: pointer; display: flex; align-items: center; gap: 8px;
+  }
+  .badge {
+    background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700;
+    padding: 1px 9px; border-radius: 999px;
+  }
+  .chev { color: var(--muted); font-size: 12px; transition: transform .15s; display: inline-block; }
+  .collapsed .chev { transform: rotate(-90deg); }
+  .collapsed .body { display: none; }
+  .store-menu { display: flex; gap: 2px; }
+
+  .new-store { display: flex; gap: 8px; margin-top: 6px; }
+  .new-store input {
+    flex: 1; min-width: 0; border: 1.5px dashed var(--line); background: transparent; color: var(--ink);
+    border-radius: 14px; padding: 12px 14px; font: inherit; outline: none;
+  }
+  .new-store input:focus { border-color: var(--accent); border-style: solid; }
+  .hidden { display: none !important; }
+
+  /* データ・バックアップ */
+  .toast {
+    position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px;
+    max-width: calc(100% - 32px); box-shadow: 0 4px 14px rgba(0,0,0,.18); z-index: 20;
+    display: flex; gap: 12px; align-items: center;
+  }
+  .toast button { border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; padding: 0; }
+  details.data { margin-top: 28px; color: var(--muted); font-size: 14px; }
+  details.data summary { cursor: pointer; padding: 6px 4px; }
+  .data .card { padding: 14px; margin-top: 8px; color: var(--ink); }
+  .data .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .btn.sub { background: var(--accent-soft); color: var(--accent); }
+  .data label { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .data select { font: inherit; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); max-width: 100%; }
+  .data .note { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>きょうのリスト</h1>
+    <p id="date"></p>
+  </header>
+
+  <nav class="tabs">
+    <button data-tab="todo" class="active">やること<span class="count" id="todoCount"></span></button>
+    <button data-tab="shop">買い物<span class="count" id="shopCount"></span></button>
+  </nav>
+
+  <!-- やること -->
+  <section id="todo">
+    <div class="card">
+      <form class="add" id="todoForm">
+        <input id="todoInput" placeholder="やることを追加…" autocomplete="off">
+        <button>追加</button>
+      </form>
+      <ul id="todoList"></ul>
+      <div class="foot"><button class="link" id="clearTodo">完了したものを消す</button></div>
+    </div>
+  </section>
+
+  <!-- 買い物 -->
+  <section id="shop" class="hidden">
+    <div id="stores"></div>
+    <form class="new-store" id="storeForm">
+      <input id="storeInput" placeholder="＋ お店を追加（例：スーパー、ドラッグストア）" autocomplete="off">
+      <button class="btn">追加</button>
+    </form>
+  </section>
+
+  <details class="data">
+    <summary>データとバックアップ</summary>
+    <div class="card">
+      <p class="note">データはこの端末のブラウザの中だけに保存されています。<br>最後にファイル保存した日時：<span id="lastFile">まだありません</span></p>
+      <div class="row">
+        <button class="btn" id="exportBtn">ファイルに保存</button>
+        <button class="btn sub" id="importBtn">ファイルから復元</button>
+        <input type="file" id="importFile" accept=".json,application/json" class="hidden">
+      </div>
+      <label><input type="checkbox" id="autoFile"> 起動時にバックアップファイルを自動で保存する（前回から変更があるときだけ）</label>
+      <p class="note">起動するたびに、ブラウザ内にも最新 10 回分のバックアップを残しています。</p>
+      <div class="row">
+        <select id="snapSelect"></select>
+        <button class="btn sub" id="snapRestore">この時点に戻す</button>
+      </div>
+    </div>
+  </details>
+</div>
+<div class="toast hidden" id="toast"><span id="toastMsg"></span><button id="toastBtn" class="hidden"></button></div>
+
+<script>
+const KEY = "todolist-v1";
+const uid = () => Math.random().toString(36).slice(2, 10);
+
+let state = load();
+
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s && s.todos && s.stores) return s;
+  } catch {}
+  return {
+    tab: "todo",
+    todos: [],
+    stores: [
+      { id: uid(), name: "スーパー", items: [], collapsed: false },
+      { id: uid(), name: "ドラッグストア", items: [], collapsed: false },
+      { id: uid(), name: "100円ショップ", items: [], collapsed: false },
+    ],
+  };
+}
+function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// 日付
+const d = new Date();
+$("date").textContent = d.toLocaleDateString("ja-JP", { month: "long", day: "numeric", weekday: "short" });
+
+// リスト描画（共通）
+function itemsHTML(items) {
+  if (!items.length) return "";
+  // 未完了を上、完了を下に
+  const sorted = [...items.filter((i) => !i.done), ...items.filter((i) => i.done)];
+  return sorted.map((i) => `
+    <li class="item ${i.done ? "done" : ""}" data-id="${i.id}">
+      <button class="check" data-act="toggle" aria-label="チェック"></button>
+      <span class="text" data-act="toggle">${esc(i.text)}</span>
+      <button class="del" data-act="del" aria-label="削除">×</button>
+    </li>`).join("");
+}
+
+function render() {
+  // タブ
+  document.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === state.tab));
+  $("todo").classList.toggle("hidden", state.tab !== "todo");
+  $("shop").classList.toggle("hidden", state.tab !== "shop");
+
+  // やること
+  const left = state.todos.filter((t) => !t.done).length;
+  $("todoCount").textContent = left || "";
+  $("todoList").innerHTML = state.todos.length
+    ? itemsHTML(state.todos)
+    : `<li class="empty">やることはありません 🌿</li>`;
+  $("clearTodo").classList.toggle("hidden", !state.todos.some((t) => t.done));
+
+  // 買い物
+  const shopLeft = state.stores.reduce((n, s) => n + s.items.filter((i) => !i.done).length, 0);
+  $("shopCount").textContent = shopLeft || "";
+  $("stores").innerHTML = state.stores.map((s) => {
+    const n = s.items.filter((i) => !i.done).length;
+    return `
+    <div class="card ${s.collapsed ? "collapsed" : ""}" data-store="${s.id}">
+      <div class="store-head">
+        <div class="name" data-act="collapse">
+          <span class="chev">▼</span>${esc(s.name)}
+          ${n ? `<span class="badge">${n}</span>` : ""}
+        </div>
+        <div class="store-menu">
+          <button class="link" data-act="rename">名前変更</button>
+          <button class="link" data-act="removeStore">削除</button>
+        </div>
+      </div>
+      <div class="body">
+        <form class="add" data-act="addItem">
+          <input placeholder="${esc(s.name)}で買うもの…" autocomplete="off">
+          <button>追加</button>
+        </form>
+        <ul>${itemsHTML(s.items)}</ul>
+        ${s.items.some((i) => i.done) ? `<div class="foot"><button class="link" data-act="clearStore">買ったものを消す</button></div>` : ""}
+      </div>
+    </div>`;
+  }).join("") || `<div class="card"><div class="empty">お店を追加してください</div></div>`;
+
+  save();
+}
+
+// タブ切替
+document.querySelector(".tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  state.tab = b.dataset.tab;
+  render();
+});
+
+// やること：追加
+$("todoForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = $("todoInput").value.trim();
+  if (!v) return;
+  state.todos.unshift({ id: uid(), text: v, done: false });
+  $("todoInput").value = "";
+  render();
+});
+
+// やること：チェック・削除
+$("todoList").addEventListener("click", (e) => {
+  const act = e.target.dataset.act;
+  const li = e.target.closest("li.item");
+  if (!act || !li) return;
+  const id = li.dataset.id;
+  if (act === "toggle") {
+    const t = state.todos.find((t) => t.id === id);
+    t.done = !t.done;
+  } else if (act === "del") {
+    state.todos = state.todos.filter((t) => t.id !== id);
+  }
+  render();
+});
+$("clearTodo").addEventListener("click", () => {
+  state.todos = state.todos.filter((t) => !t.done);
+  render();
+});
+
+// 買い物：お店追加
+$("storeForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = $("storeInput").value.trim();
+  if (!v) return;
+  state.stores.push({ id: uid(), name: v, items: [], collapsed: false });
+  $("storeInput").value = "";
+  render();
+});
+
+// 買い物：品物追加
+let focusStore = null;
+$("stores").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const card = e.target.closest("[data-store]");
+  const input = e.target.querySelector("input");
+  const v = input.value.trim();
+  if (!v) return;
+  const s = state.stores.find((s) => s.id === card.dataset.store);
+  s.items.unshift({ id: uid(), text: v, done: false });
+  focusStore = s.id;
+  render();
+  // 続けて入力できるようにフォーカスを戻す
+  document.querySelector(`[data-store="${focusStore}"] .add input`)?.focus();
+});
+
+// 買い物：各種操作
+$("stores").addEventListener("click", (e) => {
+  const el = e.target.closest("[data-act]");
+  const card = e.target.closest("[data-store]");
+  if (!el || !card) return;
+  const s = state.stores.find((s) => s.id === card.dataset.store);
+  const act = el.dataset.act;
+  const li = e.target.closest("li.item");
+
+  if (act === "toggle" && li) {
+    const i = s.items.find((i) => i.id === li.dataset.id);
+    i.done = !i.done;
+  } else if (act === "del" && li) {
+    s.items = s.items.filter((i) => i.id !== li.dataset.id);
+  } else if (act === "collapse") {
+    s.collapsed = !s.collapsed;
+  } else if (act === "clearStore") {
+    s.items = s.items.filter((i) => !i.done);
+  } else if (act === "rename") {
+    const name = prompt("お店の名前", s.name);
+    if (name && name.trim()) s.name = name.trim();
+  } else if (act === "removeStore") {
+    if (!confirm(`「${s.name}」と中のリストを削除しますか？`)) return;
+    state.stores = state.stores.filter((x) => x.id !== s.id);
+  } else return;
+  render();
+});
+
+// ===== バックアップ =====
+const SNAP_KEY = "todolist-snapshots";   // ブラウザ内の自動バックアップ（最新10件）
+const META_KEY = "todolist-backup-meta"; // 最後のファイル保存日時など
+
+const meta = (() => { try { return JSON.parse(localStorage.getItem(META_KEY)) || {}; } catch { return {}; } })();
+if (meta.autoFile === undefined) meta.autoFile = true;
+const saveMeta = () => localStorage.setItem(META_KEY, JSON.stringify(meta));
+
+const dataOnly = () => JSON.stringify({ todos: state.todos, stores: state.stores });
+const stamp = (t = new Date()) => {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}-${p(t.getHours())}${p(t.getMinutes())}`;
+};
+const fmt = (iso) => new Date(iso).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+
+function toast(msg, btnText, onBtn) {
+  $("toastMsg").textContent = msg;
+  const b = $("toastBtn");
+  b.classList.toggle("hidden", !btnText);
+  b.textContent = btnText || "";
+  b.onclick = () => { onBtn && onBtn(); $("toast").classList.add("hidden"); };
+  $("toast").classList.remove("hidden");
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => $("toast").classList.add("hidden"), btnText ? 8000 : 3000);
+}
+
+function exportFile() {
+  const body = JSON.stringify({ app: "todolist", version: 1, savedAt: new Date().toISOString(), ...JSON.parse(dataOnly()) }, null, 2);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([body], { type: "application/json" }));
+  a.download = `todolist-backup-${stamp()}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  meta.lastFile = new Date().toISOString();
+  meta.lastFileData = dataOnly();
+  saveMeta(); renderData();
+}
+
+function applyData(d) {
+  if (!d || !Array.isArray(d.todos) || !Array.isArray(d.stores)) throw new Error("形式が違います");
+  state.todos = d.todos;
+  state.stores = d.stores;
+  render(); renderData();
+}
+
+function snapshots() { try { return JSON.parse(localStorage.getItem(SNAP_KEY)) || []; } catch { return []; } }
+
+function renderData() {
+  $("lastFile").textContent = meta.lastFile ? fmt(meta.lastFile) : "まだありません";
+  $("autoFile").checked = meta.autoFile;
+  const snaps = snapshots();
+  $("snapSelect").innerHTML = snaps.length
+    ? snaps.map((s, i) => {
+        const d = JSON.parse(s.data);
+        const n = d.todos.length + d.stores.reduce((a, x) => a + x.items.length, 0);
+        return `<option value="${i}">${fmt(s.at)}（${n}件）</option>`;
+      }).join("")
+    : `<option>まだありません</option>`;
+}
+
+$("exportBtn").addEventListener("click", () => { exportFile(); toast("バックアップファイルを保存しました"); });
+$("importBtn").addEventListener("click", () => $("importFile").click());
+$("importFile").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!confirm(`「${f.name}」の内容で今のデータを置き換えますか？`)) return;
+    applyData(d);
+    toast("復元しました");
+  } catch (err) { alert("読み込めませんでした：" + err.message); }
+});
+$("autoFile").addEventListener("change", (e) => { meta.autoFile = e.target.checked; saveMeta(); });
+$("snapRestore").addEventListener("click", () => {
+  const s = snapshots()[$("snapSelect").value];
+  if (!s || !confirm(`${fmt(s.at)} の状態に戻しますか？`)) return;
+  applyData(JSON.parse(s.data));
+  toast("戻しました");
+});
+
+// 起動時のバックアップ
+function startupBackup() {
+  const now = dataOnly();
+  // 1) ブラウザ内に自動バックアップ（毎回、最新10件）
+  const snaps = snapshots();
+  if (!snaps.length || snaps[0].data !== now) snaps.unshift({ at: new Date().toISOString(), data: now });
+  localStorage.setItem(SNAP_KEY, JSON.stringify(snaps.slice(0, 10)));
+
+  // 2) ファイルとして端末のダウンロードフォルダへ（前回から変わっていれば）
+  const isEmpty = !state.todos.length && state.stores.every((s) => !s.items.length);
+  if (meta.autoFile && now !== meta.lastFileData && !isEmpty) {
+    try { exportFile(); toast("起動時のバックアップを保存しました", "閉じる"); }
+    catch { toast("バックアップを保存できませんでした", "今すぐ保存", exportFile); }
+  }
+  renderData();
+}
+
+render();
+startupBackup();
+
+// オフラインでも開けるように（https で公開したときのみ有効）
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>
