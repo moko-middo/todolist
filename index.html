@@ -135,7 +135,7 @@
     max-width: calc(100% - 32px); box-shadow: 0 4px 14px rgba(0,0,0,.18); z-index: 20;
     display: flex; gap: 12px; align-items: center;
   }
-  .toast button { border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; padding: 0; }
+  .toast button { white-space: nowrap; flex: 0 0 auto; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; padding: 0; }
   .head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
   .icon-btn {
     margin-top: 10px; height: 38px; padding: 0 14px 0 12px; border-radius: 999px; border: 0;
@@ -153,7 +153,7 @@
   .dlg-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 16px; }
   .data .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
   .btn.sub { background: var(--accent-soft); color: var(--accent); }
-  .data label { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .data label { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 6px; }
   .data select { font: inherit; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); max-width: 100%; }
   .data .note { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
 </style>
@@ -207,7 +207,15 @@
         <button class="btn sub" id="importBtn">ファイルから復元</button>
         <input type="file" id="importFile" accept=".json,application/json" class="hidden">
       </div>
-      <label><input type="checkbox" id="autoFile"> 起動時にバックアップファイルを自動で保存する（前回から変更があるときだけ）</label>
+      <label>バックアップファイルの自動保存
+        <select id="fileFreq">
+          <option value="week">週に1回</option>
+          <option value="day">1日1回</option>
+          <option value="launch">起動するたび</option>
+          <option value="off">しない</option>
+        </select>
+      </label>
+      <p class="note">起動したときに、前回の保存からこの間隔がたっていて、内容が変わっていれば保存します（保存のときは Chrome のダウンロード表示が出ます）。</p>
       <p class="note">起動するたびに、ブラウザ内にも最新 3 回分のバックアップを残しています。</p>
       <div class="row">
         <select id="snapSelect"></select>
@@ -402,7 +410,7 @@ const SNAP_KEY = "todolist-snapshots";   // ブラウザ内の自動バックア
 const META_KEY = "todolist-backup-meta"; // 最後のファイル保存日時など
 
 const meta = (() => { try { return JSON.parse(localStorage.getItem(META_KEY)) || {}; } catch { return {}; } })();
-if (meta.autoFile === undefined) meta.autoFile = true;
+if (!meta.fileFreq) meta.fileFreq = meta.autoFile === false ? "off" : "week";
 const saveMeta = () => localStorage.setItem(META_KEY, JSON.stringify(meta));
 
 const dataOnly = () => JSON.stringify({ todos: state.todos, stores: state.stores });
@@ -446,7 +454,7 @@ function snapshots() { try { return JSON.parse(localStorage.getItem(SNAP_KEY)) |
 
 function renderData() {
   $("lastFile").textContent = meta.lastFile ? fmt(meta.lastFile) : "まだありません";
-  $("autoFile").checked = meta.autoFile;
+  $("fileFreq").value = meta.fileFreq;
   const snaps = snapshots();
   $("snapSelect").innerHTML = snaps.length
     ? snaps.map((s, i) => {
@@ -475,7 +483,7 @@ $("importFile").addEventListener("change", async (e) => {
     toast("復元しました");
   } catch (err) { alert("読み込めませんでした：" + err.message); }
 });
-$("autoFile").addEventListener("change", (e) => { meta.autoFile = e.target.checked; saveMeta(); });
+$("fileFreq").addEventListener("change", (e) => { meta.fileFreq = e.target.value; saveMeta(); });
 $("snapRestore").addEventListener("click", () => {
   const s = snapshots()[$("snapSelect").value];
   if (!s || !confirm(`${fmt(s.at)} の状態に戻しますか？`)) return;
@@ -491,10 +499,12 @@ function startupBackup() {
   if (!snaps.length || snaps[0].data !== now) snaps.unshift({ at: new Date().toISOString(), data: now });
   localStorage.setItem(SNAP_KEY, JSON.stringify(snaps.slice(0, 3)));
 
-  // 2) ファイルとして端末のダウンロードフォルダへ（前回から変わっていれば）
+  // 2) ファイルとして端末のダウンロードフォルダへ（設定した間隔がたっていて、内容が変わっていれば）
   const isEmpty = !state.todos.length && state.stores.every((s) => !s.items.length);
-  if (meta.autoFile && now !== meta.lastFileData && !isEmpty) {
-    try { exportFile(); toast("起動時のバックアップを保存しました", "閉じる"); }
+  const gap = { launch: 0, day: 20 * 3600e3, week: 6.5 * 86400e3 }[meta.fileFreq];
+  const due = gap !== undefined && (!meta.lastFile || Date.now() - new Date(meta.lastFile) >= gap);
+  if (due && now !== meta.lastFileData && !isEmpty) {
+    try { exportFile(); }
     catch { toast("バックアップを保存できませんでした", "今すぐ保存", exportFile); }
   }
   renderData();
