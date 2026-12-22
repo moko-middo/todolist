@@ -136,9 +136,20 @@
     display: flex; gap: 12px; align-items: center;
   }
   .toast button { border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; padding: 0; }
-  details.data { margin-top: 28px; color: var(--muted); font-size: 14px; }
-  details.data summary { cursor: pointer; padding: 6px 4px; }
-  .data .card { padding: 14px; margin-top: 8px; color: var(--ink); }
+  .head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .icon-btn {
+    margin-top: 10px; width: 42px; height: 42px; flex: 0 0 42px; border-radius: 50%; border: 0;
+    background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08);
+    display: grid; place-items: center; cursor: pointer;
+  }
+  .icon-btn:active { transform: scale(.95); }
+  dialog.data {
+    border: 0; padding: 0; background: transparent; color: var(--ink); font-size: 14px;
+    width: min(520px, calc(100% - 24px)); max-height: calc(100% - 40px);
+  }
+  dialog.data::backdrop { background: rgba(0,0,0,.35); }
+  .data .card { padding: 16px; margin: 0; }
+  .dlg-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 16px; }
   .data .row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
   .btn.sub { background: var(--accent-soft); color: var(--accent); }
   .data label { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
@@ -149,8 +160,15 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>きょうのリスト</h1>
-    <p id="date"></p>
+    <div class="head-row">
+      <div>
+        <h1>きょうのリスト</h1>
+        <p id="date"></p>
+      </div>
+      <button class="icon-btn" id="dataOpen" aria-label="データとバックアップ" title="データとバックアップ">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+      </button>
+    </div>
   </header>
 
   <nav class="tabs">
@@ -179,9 +197,9 @@
     </form>
   </section>
 
-  <details class="data">
-    <summary>データとバックアップ</summary>
+  <dialog class="data" id="dataDlg">
     <div class="card">
+      <div class="dlg-head"><strong>データとバックアップ</strong><button class="del" id="dataClose" aria-label="閉じる">×</button></div>
       <p class="note">データはこの端末のブラウザの中だけに保存されています。<br>最後にファイル保存した日時：<span id="lastFile">まだありません</span></p>
       <div class="row">
         <button class="btn" id="exportBtn">ファイルに保存</button>
@@ -195,7 +213,7 @@
         <button class="btn sub" id="snapRestore">この時点に戻す</button>
       </div>
     </div>
-  </details>
+  </dialog>
 </div>
 <div class="toast hidden" id="toast"><span id="toastMsg"></span><button id="toastBtn" class="hidden"></button></div>
 
@@ -437,6 +455,11 @@ function renderData() {
       }).join("")
     : `<option>まだありません</option>`;
 }
+
+// データとバックアップの画面（右上のボタン）
+$("dataOpen").addEventListener("click", () => { renderData(); $("dataDlg").showModal(); });
+$("dataClose").addEventListener("click", () => $("dataDlg").close());
+$("dataDlg").addEventListener("click", (e) => { if (e.target === $("dataDlg")) $("dataDlg").close(); });
 
 $("exportBtn").addEventListener("click", () => { exportFile(); toast("バックアップファイルを保存しました"); });
 $("importBtn").addEventListener("click", () => $("importFile").click());
