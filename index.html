@@ -306,8 +306,7 @@ function render() {
   $("shopCount").textContent = shopLeft || "";
   if (!state.stores.some((s) => s.id === state.shopTarget)) state.shopTarget = state.stores[0]?.id;
   const target = state.stores.find((s) => s.id === state.shopTarget);
-  $("shopInput").placeholder = target ? `${target.name}で買うもの…` : "先にお店を追加してください";
-  $("shopInput").disabled = !target;
+  $("shopInput").placeholder = target ? `${target.name}で買うもの…` : "お店、買うもの（例：セリア、マグネット）";
   $("chips").innerHTML = state.stores.map((s) =>
     `<button class="chip ${s.id === state.shopTarget ? "active" : ""}" data-id="${s.id}">${esc(s.name)}</button>`).join("");
   const withItems = state.stores.filter((s) => s.items.length);
@@ -372,7 +371,17 @@ $("clearTodo").addEventListener("click", () => {
 // 買い物：追加
 $("shopForm").addEventListener("submit", (e) => {
   e.preventDefault();
-  const v = $("shopInput").value.trim();
+  let v = $("shopInput").value.trim();
+  if (!v) return;
+  // 「セリア、マグネット」→ お店「セリア」に「マグネット」を追加（お店がなければ作る）
+  const m = v.match(/^([^、,，:：]{1,15})[、,，:：]\s*(.+)$/);
+  if (m) {
+    const name = m[1].trim();
+    let st = state.stores.find((x) => x.name === name);
+    if (!st) { st = { id: uid(), name, items: [] }; state.stores.push(st); }
+    state.shopTarget = st.id;
+    v = m[2].trim();
+  }
   const s = state.stores.find((s) => s.id === state.shopTarget);
   if (!v || !s) return;
   s.items.unshift({ id: uid(), text: v, done: false });
