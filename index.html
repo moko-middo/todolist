@@ -104,28 +104,28 @@
   }
   .link:hover { color: var(--accent); }
 
-  /* 店ごとのカード */
-  .store-head {
-    display: flex; align-items: center; gap: 8px; padding: 10px 12px 4px;
+  /* 買い物 */
+  .chips {
+    display: flex; gap: 6px; overflow-x: auto; padding: 2px 8px 10px; scrollbar-width: none;
   }
-  .store-head .name {
-    flex: 1; font-weight: 700; font-size: 17px; cursor: pointer; display: flex; align-items: center; gap: 8px;
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: 0 0 auto; border: 1px solid var(--line); background: transparent; color: var(--muted);
+    font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; cursor: pointer;
   }
-  .badge {
-    background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700;
-    padding: 1px 9px; border-radius: 999px;
+  .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+  .group + .group { border-top: 1px solid var(--line); margin-top: 4px; }
+  .group-head {
+    display: flex; align-items: center; gap: 8px; padding: 12px 12px 2px;
+    font-size: 13px; font-weight: 700; color: var(--muted); letter-spacing: .04em;
   }
-  .chev { color: var(--muted); font-size: 12px; transition: transform .15s; display: inline-block; }
-  .collapsed .chev { transform: rotate(-90deg); }
-  .collapsed .body { display: none; }
-  .store-menu { display: flex; gap: 2px; }
-
-  .new-store { display: flex; gap: 8px; margin-top: 6px; }
-  .new-store input {
-    flex: 1; min-width: 0; border: 1.5px dashed var(--line); background: transparent; color: var(--ink);
-    border-radius: 14px; padding: 12px 14px; font: inherit; outline: none;
-  }
-  .new-store input:focus { border-color: var(--accent); border-style: solid; }
+  .group-head .n { color: var(--accent); }
+  .group li.item { border-top: 0; padding-top: 8px; padding-bottom: 8px; }
+  .shop-foot { justify-content: space-between; padding: 0 6px; }
+  .store-row { display: flex; align-items: center; gap: 4px; padding: 8px 4px; border-top: 1px solid var(--line); }
+  .store-row:first-child { border-top: 0; }
+  .store-row .nm { flex: 1; font-weight: 600; }
+  #storeEditList { margin-bottom: 8px; }
   .hidden { display: none !important; }
 
   /* データ・バックアップ */
@@ -191,12 +191,30 @@
 
   <!-- 買い物 -->
   <section id="shop" class="hidden">
-    <div id="stores"></div>
-    <form class="new-store" id="storeForm">
-      <input id="storeInput" placeholder="＋ お店を追加（例：スーパー、ドラッグストア）" autocomplete="off">
-      <button class="btn">追加</button>
-    </form>
+    <div class="card">
+      <form class="add" id="shopForm">
+        <input id="shopInput" placeholder="買うものを追加…" autocomplete="off">
+        <button>追加</button>
+      </form>
+      <div class="chips" id="chips"></div>
+      <div id="stores"></div>
+    </div>
+    <div class="foot shop-foot">
+      <button class="link" id="editStores">お店を編集</button>
+      <button class="link" id="clearShop">買ったものを消す</button>
+    </div>
   </section>
+
+  <dialog class="data" id="storeDlg">
+    <div class="card">
+      <div class="dlg-head"><strong>お店の編集</strong><button class="del" id="storeClose" aria-label="閉じる">×</button></div>
+      <ul id="storeEditList"></ul>
+      <form class="add" id="storeForm" style="padding:0">
+        <input id="storeInput" placeholder="お店を追加…" autocomplete="off">
+        <button>追加</button>
+      </form>
+    </div>
+  </dialog>
 
   <dialog class="data" id="dataDlg">
     <div class="card">
@@ -286,30 +304,30 @@ function render() {
   // 買い物
   const shopLeft = state.stores.reduce((n, s) => n + s.items.filter((i) => !i.done).length, 0);
   $("shopCount").textContent = shopLeft || "";
-  $("stores").innerHTML = state.stores.map((s) => {
-    const n = s.items.filter((i) => !i.done).length;
-    return `
-    <div class="card ${s.collapsed ? "collapsed" : ""}" data-store="${s.id}">
-      <div class="store-head">
-        <div class="name" data-act="collapse">
-          <span class="chev">▼</span>${esc(s.name)}
-          ${n ? `<span class="badge">${n}</span>` : ""}
-        </div>
-        <div class="store-menu">
-          <button class="link" data-act="rename">名前変更</button>
-          <button class="link" data-act="removeStore">削除</button>
-        </div>
-      </div>
-      <div class="body">
-        <form class="add" data-act="addItem">
-          <input placeholder="${esc(s.name)}で買うもの…" autocomplete="off">
-          <button>追加</button>
-        </form>
+  if (!state.stores.some((s) => s.id === state.shopTarget)) state.shopTarget = state.stores[0]?.id;
+  const target = state.stores.find((s) => s.id === state.shopTarget);
+  $("shopInput").placeholder = target ? `${target.name}で買うもの…` : "先にお店を追加してください";
+  $("shopInput").disabled = !target;
+  $("chips").innerHTML = state.stores.map((s) =>
+    `<button class="chip ${s.id === state.shopTarget ? "active" : ""}" data-id="${s.id}">${esc(s.name)}</button>`).join("");
+  const withItems = state.stores.filter((s) => s.items.length);
+  $("stores").innerHTML = withItems.length
+    ? withItems.map((s) => {
+        const n = s.items.filter((i) => !i.done).length;
+        return `
+      <div class="group" data-store="${s.id}">
+        <div class="group-head">${esc(s.name)}${n ? `<span class="n">${n}</span>` : ""}</div>
         <ul>${itemsHTML(s.items)}</ul>
-        ${s.items.some((i) => i.done) ? `<div class="foot"><button class="link" data-act="clearStore">買ったものを消す</button></div>` : ""}
-      </div>
-    </div>`;
-  }).join("") || `<div class="card"><div class="empty">お店を追加してください</div></div>`;
+      </div>`;
+      }).join("")
+    : `<div class="empty">買うものはありません 🛒</div>`;
+  $("clearShop").classList.toggle("hidden", !state.stores.some((s) => s.items.some((i) => i.done)));
+  $("storeEditList").innerHTML = state.stores.map((s) => `
+    <li class="store-row" data-id="${s.id}">
+      <span class="nm">${esc(s.name)}</span>
+      <button class="link" data-act="rename">名前変更</button>
+      <button class="link" data-act="remove">削除</button>
+    </li>`).join("") || `<li class="empty">お店がありません</li>`;
 
   save();
 }
@@ -351,57 +369,73 @@ $("clearTodo").addEventListener("click", () => {
   render();
 });
 
-// 買い物：お店追加
+// 買い物：追加
+$("shopForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = $("shopInput").value.trim();
+  const s = state.stores.find((s) => s.id === state.shopTarget);
+  if (!v || !s) return;
+  s.items.unshift({ id: uid(), text: v, done: false });
+  $("shopInput").value = "";
+  render();
+  $("shopInput").focus();
+});
+
+// 買い物：お店を選ぶ
+$("chips").addEventListener("click", (e) => {
+  const c = e.target.closest(".chip");
+  if (!c) return;
+  state.shopTarget = c.dataset.id;
+  render();
+});
+
+// 買い物：チェック・削除
+$("stores").addEventListener("click", (e) => {
+  const act = e.target.dataset.act;
+  const li = e.target.closest("li.item");
+  const g = e.target.closest("[data-store]");
+  if (!act || !li || !g) return;
+  const s = state.stores.find((s) => s.id === g.dataset.store);
+  if (act === "toggle") {
+    const i = s.items.find((i) => i.id === li.dataset.id);
+    i.done = !i.done;
+  } else if (act === "del") {
+    s.items = s.items.filter((i) => i.id !== li.dataset.id);
+  }
+  render();
+});
+$("clearShop").addEventListener("click", () => {
+  state.stores.forEach((s) => (s.items = s.items.filter((i) => !i.done)));
+  render();
+});
+
+// お店の編集
+$("editStores").addEventListener("click", () => $("storeDlg").showModal());
+$("storeClose").addEventListener("click", () => $("storeDlg").close());
+$("storeDlg").addEventListener("click", (e) => { if (e.target === $("storeDlg")) $("storeDlg").close(); });
 $("storeForm").addEventListener("submit", (e) => {
   e.preventDefault();
   const v = $("storeInput").value.trim();
   if (!v) return;
-  state.stores.push({ id: uid(), name: v, items: [], collapsed: false });
+  const s = { id: uid(), name: v, items: [] };
+  state.stores.push(s);
+  state.shopTarget = s.id;
   $("storeInput").value = "";
   render();
 });
-
-// 買い物：品物追加
-let focusStore = null;
-$("stores").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const card = e.target.closest("[data-store]");
-  const input = e.target.querySelector("input");
-  const v = input.value.trim();
-  if (!v) return;
-  const s = state.stores.find((s) => s.id === card.dataset.store);
-  s.items.unshift({ id: uid(), text: v, done: false });
-  focusStore = s.id;
-  render();
-  // 続けて入力できるようにフォーカスを戻す
-  document.querySelector(`[data-store="${focusStore}"] .add input`)?.focus();
-});
-
-// 買い物：各種操作
-$("stores").addEventListener("click", (e) => {
-  const el = e.target.closest("[data-act]");
-  const card = e.target.closest("[data-store]");
-  if (!el || !card) return;
-  const s = state.stores.find((s) => s.id === card.dataset.store);
-  const act = el.dataset.act;
-  const li = e.target.closest("li.item");
-
-  if (act === "toggle" && li) {
-    const i = s.items.find((i) => i.id === li.dataset.id);
-    i.done = !i.done;
-  } else if (act === "del" && li) {
-    s.items = s.items.filter((i) => i.id !== li.dataset.id);
-  } else if (act === "collapse") {
-    s.collapsed = !s.collapsed;
-  } else if (act === "clearStore") {
-    s.items = s.items.filter((i) => !i.done);
-  } else if (act === "rename") {
+$("storeEditList").addEventListener("click", (e) => {
+  const act = e.target.dataset.act;
+  const row = e.target.closest(".store-row");
+  if (!act || !row) return;
+  const s = state.stores.find((s) => s.id === row.dataset.id);
+  if (act === "rename") {
     const name = prompt("お店の名前", s.name);
     if (name && name.trim()) s.name = name.trim();
-  } else if (act === "removeStore") {
-    if (!confirm(`「${s.name}」と中のリストを削除しますか？`)) return;
+  } else if (act === "remove") {
+    const n = s.items.length;
+    if (!confirm(`「${s.name}」を削除しますか？${n ? `\n（中の ${n} 件も消えます）` : ""}`)) return;
     state.stores = state.stores.filter((x) => x.id !== s.id);
-  } else return;
+  }
   render();
 });
 
