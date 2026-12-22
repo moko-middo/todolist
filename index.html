@@ -208,7 +208,7 @@
         <input type="file" id="importFile" accept=".json,application/json" class="hidden">
       </div>
       <label><input type="checkbox" id="autoFile"> 起動時にバックアップファイルを自動で保存する（前回から変更があるときだけ）</label>
-      <p class="note">起動するたびに、ブラウザ内にも最新 10 回分のバックアップを残しています。</p>
+      <p class="note">起動するたびに、ブラウザ内にも最新 3 回分のバックアップを残しています。</p>
       <div class="row">
         <select id="snapSelect"></select>
         <button class="btn sub" id="snapRestore">この時点に戻す</button>
@@ -398,7 +398,7 @@ $("stores").addEventListener("click", (e) => {
 });
 
 // ===== バックアップ =====
-const SNAP_KEY = "todolist-snapshots";   // ブラウザ内の自動バックアップ（最新10件）
+const SNAP_KEY = "todolist-snapshots";   // ブラウザ内の自動バックアップ（最新3件）
 const META_KEY = "todolist-backup-meta"; // 最後のファイル保存日時など
 
 const meta = (() => { try { return JSON.parse(localStorage.getItem(META_KEY)) || {}; } catch { return {}; } })();
@@ -486,10 +486,10 @@ $("snapRestore").addEventListener("click", () => {
 // 起動時のバックアップ
 function startupBackup() {
   const now = dataOnly();
-  // 1) ブラウザ内に自動バックアップ（毎回、最新10件）
+  // 1) ブラウザ内に自動バックアップ（毎回、最新3件）
   const snaps = snapshots();
   if (!snaps.length || snaps[0].data !== now) snaps.unshift({ at: new Date().toISOString(), data: now });
-  localStorage.setItem(SNAP_KEY, JSON.stringify(snaps.slice(0, 10)));
+  localStorage.setItem(SNAP_KEY, JSON.stringify(snaps.slice(0, 3)));
 
   // 2) ファイルとして端末のダウンロードフォルダへ（前回から変わっていれば）
   const isEmpty = !state.todos.length && state.stores.every((s) => !s.items.length);
