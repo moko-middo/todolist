@@ -184,10 +184,25 @@
         <input id="todoInput" placeholder="やることを追加…" autocomplete="off">
         <button>追加</button>
       </form>
-      <ul id="todoList"></ul>
-      <div class="foot"><button class="link" id="clearTodo">完了したものを消す</button></div>
+      <div class="chips" id="todoChips"></div>
+      <div id="todoList"></div>
+    </div>
+    <div class="foot shop-foot">
+      <button class="link" id="editCats">分類を編集</button>
+      <button class="link" id="clearTodo">完了したものを消す</button>
     </div>
   </section>
+
+  <dialog class="data" id="catDlg">
+    <div class="card">
+      <div class="dlg-head"><strong>分類の編集</strong><button class="del" id="catClose" aria-label="閉じる">×</button></div>
+      <ul id="catEditList"></ul>
+      <form class="add" id="catForm" style="padding:0">
+        <input id="catInput" placeholder="分類を追加…" autocomplete="off">
+        <button>追加</button>
+      </form>
+    </div>
+  </dialog>
 
   <!-- 買い物 -->
   <section id="shop" class="hidden">
@@ -267,6 +282,28 @@ function load() {
 }
 function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
 
+// 「分類」やること → 分類とやることに分ける
+function splitCat(text) {
+  const m = text.match(/^\s*[「『【［\[]\s*([^」』】］\]]{1,15}?)\s*[」』】］\]]\s*(.+)$/) // 「仕事」資料づくり
+         || text.match(/^\s*[「『【［\[]\s*([^\s、，,]{1,15})[\s、，,]+(.+)$/);           // 「仕事 資料づくり（閉じカッコなし）
+  return m ? { cat: m[1].trim(), text: m[2].trim() } : null;
+}
+function addCat(name) {
+  if (!state.todoCats.includes(name)) state.todoCats.push(name);
+  return name;
+}
+function migrateTodos() {
+  if (!Array.isArray(state.todoCats)) state.todoCats = [];
+  for (const t of state.todos) {
+    if (!t.cat) {
+      const sp = splitCat(t.text);
+      if (sp) { t.cat = addCat(sp.cat); t.text = sp.text; }
+    } else addCat(t.cat);
+  }
+  if (state.todoTarget && !state.todoCats.includes(state.todoTarget)) state.todoTarget = "";
+}
+migrateTodos();
+
 const $ = (id) => document.getElementById(id);
 const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -296,9 +333,28 @@ function render() {
   // やること
   const left = state.todos.filter((t) => !t.done).length;
   $("todoCount").textContent = left || "";
-  $("todoList").innerHTML = state.todos.length
-    ? itemsHTML(state.todos)
-    : `<li class="empty">やることはありません 🌿</li>`;
+  const tgt = state.todoTarget || "";
+  $("todoInput").placeholder = tgt ? `${tgt}のやること…` : "やることを追加…";
+  $("todoChips").innerHTML = state.todoCats.length
+    ? [`<button class="chip ${!tgt ? "active" : ""}" data-cat="">分類なし</button>`,
+       ...state.todoCats.map((c) => `<button class="chip ${c === tgt ? "active" : ""}" data-cat="${esc(c)}">${esc(c)}</button>`)].join("")
+    : "";
+  const groups = [{ name: "", items: state.todos.filter((t) => !t.cat) },
+    ...state.todoCats.map((c) => ({ name: c, items: state.todos.filter((t) => t.cat === c) }))]
+    .filter((g) => g.items.length);
+  $("todoList").innerHTML = groups.length
+    ? groups.map((g) => {
+        const n = g.items.filter((i) => !i.done).length;
+        const head = g.name || (groups.length > 1 ? "分類なし" : "");
+        return `<div class="group">${head ? `<div class="group-head">${esc(head)}${n ? `<span class="n">${n}</span>` : ""}</div>` : ""}<ul>${itemsHTML(g.items)}</ul></div>`;
+      }).join("")
+    : `<div class="empty">やることはありません 🌿</div>`;
+  $("catEditList").innerHTML = state.todoCats.map((c) => `
+    <li class="store-row" data-cat="${esc(c)}">
+      <span class="nm">${esc(c)}</span>
+      <button class="link" data-act="rename">名前変更</button>
+      <button class="link" data-act="remove">削除</button>
+    </li>`).join("") || `<li class="empty">分類がありません<br>「分類」やること の形で書いても作れます</li>`;
   $("clearTodo").classList.toggle("hidden", !state.todos.some((t) => t.done));
 
   // 買い物
@@ -342,10 +398,57 @@ document.querySelector(".tabs").addEventListener("click", (e) => {
 // やること：追加
 $("todoForm").addEventListener("submit", (e) => {
   e.preventDefault();
-  const v = $("todoInput").value.trim();
+  let v = $("todoInput").value.trim();
   if (!v) return;
-  state.todos.unshift({ id: uid(), text: v, done: false });
+  const sp = splitCat(v);
+  if (sp) { state.todoTarget = addCat(sp.cat); v = sp.text; }
+  const t = { id: uid(), text: v, done: false };
+  if (state.todoTarget) t.cat = state.todoTarget;
+  state.todos.unshift(t);
   $("todoInput").value = "";
+  render();
+  $("todoInput").focus();
+});
+
+// やること：分類を選ぶ
+$("todoChips").addEventListener("click", (e) => {
+  const c = e.target.closest(".chip");
+  if (!c) return;
+  state.todoTarget = c.dataset.cat;
+  render();
+});
+
+// 分類の編集
+$("editCats").addEventListener("click", () => $("catDlg").showModal());
+$("catClose").addEventListener("click", () => $("catDlg").close());
+$("catDlg").addEventListener("click", (e) => { if (e.target === $("catDlg")) $("catDlg").close(); });
+$("catForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = $("catInput").value.trim().replace(/^[「『【［\[]|[」』】］\]]$/g, "");
+  if (!v) return;
+  state.todoTarget = addCat(v);
+  $("catInput").value = "";
+  render();
+});
+$("catEditList").addEventListener("click", (e) => {
+  const act = e.target.dataset.act;
+  const row = e.target.closest(".store-row");
+  if (!act || !row) return;
+  const c = row.dataset.cat;
+  if (act === "rename") {
+    const name = (prompt("分類の名前", c) || "").trim();
+    if (!name || name === c) return;
+    state.todos.forEach((t) => { if (t.cat === c) t.cat = name; });
+    if (state.todoCats.includes(name)) state.todoCats = state.todoCats.filter((x) => x !== c);
+    else state.todoCats[state.todoCats.indexOf(c)] = name;
+    if (state.todoTarget === c) state.todoTarget = name;
+  } else if (act === "remove") {
+    const n = state.todos.filter((t) => t.cat === c).length;
+    if (!confirm(`分類「${c}」を削除しますか？${n ? `\n（中の ${n} 件は「分類なし」に移ります）` : ""}`)) return;
+    state.todos.forEach((t) => { if (t.cat === c) delete t.cat; });
+    state.todoCats = state.todoCats.filter((x) => x !== c);
+    if (state.todoTarget === c) state.todoTarget = "";
+  }
   render();
 });
 
@@ -456,7 +559,7 @@ const meta = (() => { try { return JSON.parse(localStorage.getItem(META_KEY)) ||
 if (!meta.fileFreq) meta.fileFreq = meta.autoFile === false ? "off" : "week";
 const saveMeta = () => localStorage.setItem(META_KEY, JSON.stringify(meta));
 
-const dataOnly = () => JSON.stringify({ todos: state.todos, stores: state.stores });
+const dataOnly = () => JSON.stringify({ todos: state.todos, todoCats: state.todoCats, stores: state.stores });
 const stamp = (t = new Date()) => {
   const p = (n) => String(n).padStart(2, "0");
   return `${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}-${p(t.getHours())}${p(t.getMinutes())}`;
@@ -489,7 +592,9 @@ function exportFile() {
 function applyData(d) {
   if (!d || !Array.isArray(d.todos) || !Array.isArray(d.stores)) throw new Error("形式が違います");
   state.todos = d.todos;
+  state.todoCats = Array.isArray(d.todoCats) ? d.todoCats : [];
   state.stores = d.stores;
+  migrateTodos();
   render(); renderData();
 }
 
