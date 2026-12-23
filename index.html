@@ -87,6 +87,13 @@
     display: grid; place-items: center; color: #fff; font-size: 14px; transition: .15s;
   }
   li.done .check { background: var(--green); border-color: var(--green); }
+  .check { position: relative; }
+  .check::before { content: ""; position: absolute; inset: -10px; }   /* 指で押しやすく */
+  li.item input.edit {
+    flex: 1; min-width: 0; font: inherit; color: var(--ink); background: var(--bg);
+    border: 1px solid var(--accent); border-radius: 8px; padding: 4px 8px; margin: -5px 0; outline: none;
+    -webkit-user-select: text; user-select: text;
+  }
   li.done .check::after { content: "✓"; }
   .text { flex: 1; word-break: break-word; cursor: pointer; }
   li.done .text { color: var(--muted); text-decoration: line-through; }
@@ -273,7 +280,7 @@
         <select id="snapSelect"></select>
         <button class="btn sub" id="snapRestore">この時点に戻す</button>
       </div>
-      <p class="note" style="text-align:right;margin:0">アプリの版：12/23-2</p>
+      <p class="note" style="text-align:right;margin:0">アプリの版：12/23-3</p>
     </div>
   </dialog>
 </div>
@@ -401,10 +408,10 @@ function itemDrag(listEl, chipsEl, apply) {
   let pending = null, act = null, timer = 0;
   // 長押しで文字選択やメニューが出ないようにする
   listEl.addEventListener("contextmenu", (e) => { if (e.target.closest("li.item")) e.preventDefault(); });
-  listEl.addEventListener("selectstart", (e) => e.preventDefault());
+  listEl.addEventListener("selectstart", (e) => { if (!e.target.closest?.("input")) e.preventDefault(); });
   listEl.addEventListener("pointerdown", (e) => {
     const li = e.target.closest("li.item");
-    if (!li || e.button > 0 || e.target.closest(".check, .del")) return;
+    if (!li || e.button > 0 || e.target.closest(".check, .del, input")) return;
     pending = { li, x: e.clientX, y: e.clientY, mouse: e.pointerType === "mouse" };
     if (!pending.mouse) timer = setTimeout(() => begin(), 300);
   });
@@ -494,7 +501,7 @@ function itemsHTML(items) {
   return sorted.map((i) => `
     <li class="item ${i.done ? "done" : ""}" data-id="${i.id}">
       <button class="check" data-act="toggle" aria-label="チェック"></button>
-      <span class="text" data-act="toggle">${esc(i.text)}</span>
+      <span class="text" data-act="edit">${esc(i.text)}</span>
       <button class="del" data-act="del" aria-label="削除">×</button>
     </li>`).join("");
 }
@@ -660,12 +667,46 @@ $("catEditList").addEventListener("click", (e) => {
   render();
 });
 
-// やること：チェック・削除
+// 項目の文字をその場で直す（Enter か ほかを触ると保存、空なら元に戻す）
+function editInline(li, current, save) {
+  const span = li.querySelector(".text");
+  if (!span || li.querySelector("input.edit")) return;
+  const input = document.createElement("input");
+  input.className = "edit";
+  input.value = current;
+  input.enterKeyHint = "done";
+  span.replaceWith(input);
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+  let done = false;
+  const finish = (ok) => {
+    if (done) return;
+    done = true;
+    const v = input.value.trim();
+    if (ok && v && v !== current) save(v);
+    render();
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); finish(true); }
+    else if (e.key === "Escape") finish(false);
+  });
+  input.addEventListener("blur", () => finish(true));
+}
+
+// やること：チェック・削除・修正
 $("todoList").addEventListener("click", (e) => {
   const act = e.target.dataset.act;
   const li = e.target.closest("li.item");
   if (!act || !li) return;
   const id = li.dataset.id;
+  if (act === "edit") {
+    const t = state.todos.find((t) => t.id === id);
+    return editInline(li, t.text, (v) => {
+      const sp = splitCat(v);              // 「分類」を付けて直すと分類も移る
+      if (sp) { t.cat = addCat(sp.cat); v = sp.text; }
+      t.text = v;
+    });
+  }
   if (act === "toggle") {
     const t = state.todos.find((t) => t.id === id);
     t.done = !t.done;
@@ -716,6 +757,10 @@ $("stores").addEventListener("click", (e) => {
   const g = e.target.closest("[data-store]");
   if (!act || !li || !g) return;
   const s = state.stores.find((s) => s.id === g.dataset.store);
+  if (act === "edit") {
+    const i = s.items.find((i) => i.id === li.dataset.id);
+    return editInline(li, i.text, (v) => { i.text = v; });
+  }
   if (act === "toggle") {
     const i = s.items.find((i) => i.id === li.dataset.id);
     i.done = !i.done;
