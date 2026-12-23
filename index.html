@@ -120,6 +120,15 @@
     font-size: 13px; font-weight: 700; color: var(--muted); letter-spacing: .04em;
   }
   .group-head .n { color: var(--accent); }
+  .group-head .handle { margin-left: auto; }
+  .handle {
+    touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab;
+    color: var(--muted); font-size: 18px; line-height: 1; padding: 6px 8px; margin: -6px -4px; opacity: .6;
+  }
+  .dragging { position: relative; z-index: 10; background: var(--card); box-shadow: 0 6px 20px rgba(0,0,0,.18); border-radius: 12px; opacity: .95; }
+  .dragging .handle { cursor: grabbing; opacity: 1; color: var(--accent); }
+  .sorting .group ul { display: none; }
+  .sorting .group-head { padding-bottom: 12px; }
   .group li.item { border-top: 0; padding-top: 8px; padding-bottom: 8px; }
   .shop-foot { justify-content: space-between; padding: 0 6px; }
   .store-row { display: flex; align-items: center; gap: 4px; padding: 8px 4px; border-top: 1px solid var(--line); }
@@ -311,6 +320,71 @@ const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">
 const d = new Date();
 $("date").textContent = d.toLocaleDateString("ja-JP", { month: "long", day: "numeric", weekday: "short" });
 
+const HANDLE = `<span class="handle" aria-label="ドラッグで並べ替え">⠿</span>`;
+
+// ===== ドラッグで並べ替え（指でもマウスでも）=====
+// container の中の [data-key] 要素を、.handle をつかんで上下に動かす。
+// 離したら onDrop(新しい順番の key の配列) を呼ぶ。
+function sortable(container, onDrop) {
+  container.addEventListener("pointerdown", (e) => {
+    const handle = e.target.closest(".handle");
+    const el = handle && handle.closest("[data-key]");
+    if (!el || !container.contains(el)) return;
+    e.preventDefault();
+    const sibs = () => [...el.parentElement.children].filter((x) => x.matches("[data-key]"));
+    const ref = () => el.offsetParent.getBoundingClientRect().top;
+    const grab = e.clientY - ref() - el.offsetTop;   // 要素の中のどこをつかんだか
+    container.classList.add("sorting");              // 中身をたたんで見出しだけにする
+    el.classList.add("dragging");
+    handle.setPointerCapture(e.pointerId);
+    let lastY = e.clientY, raf = 0;
+
+    const place = () => {
+      const top = lastY - ref() - grab;
+      for (;;) {
+        const list = sibs(), i = list.indexOf(el);
+        const prev = list[i - 1], next = list[i + 1];
+        if (prev && top < prev.offsetTop + prev.offsetHeight / 2) el.parentElement.insertBefore(prev, el.nextSibling);
+        else if (next && top + el.offsetHeight > next.offsetTop + next.offsetHeight / 2) el.parentElement.insertBefore(next, el);
+        else break;
+      }
+      el.style.transform = `translateY(${top - el.offsetTop}px)`;
+    };
+    // 画面の端に来たら自動でスクロール
+    const tick = () => {
+      const edge = 70, h = innerHeight;
+      if (lastY < edge) scrollBy(0, -8); else if (lastY > h - edge) scrollBy(0, 8);
+      place();
+      raf = requestAnimationFrame(tick);
+    };
+    place();
+    raf = requestAnimationFrame(tick);
+
+    const move = (ev) => { lastY = ev.clientY; };
+    const up = () => {
+      cancelAnimationFrame(raf);
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      el.style.transform = "";
+      el.classList.remove("dragging");
+      container.classList.remove("sorting");
+      onDrop(sibs().map((x) => x.dataset.key));
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  });
+}
+
+// 見えている分だけ並べ替えて、見えていない（空の）ものの位置はそのままにする
+function reorder(arr, keyOf, keys) {
+  const pos = new Set(keys);
+  const moved = keys.map((k) => arr.find((x) => keyOf(x) === k)).filter(Boolean);
+  let j = 0;
+  return arr.map((x) => (pos.has(keyOf(x)) ? moved[j++] : x));
+}
+
 // リスト描画（共通）
 function itemsHTML(items) {
   if (!items.length) return "";
@@ -346,12 +420,12 @@ function render() {
     ? groups.map((g) => {
         const n = g.items.filter((i) => !i.done).length;
         const head = g.name || (groups.length > 1 ? "分類なし" : "");
-        return `<div class="group">${head ? `<div class="group-head">${esc(head)}${n ? `<span class="n">${n}</span>` : ""}</div>` : ""}<ul>${itemsHTML(g.items)}</ul></div>`;
+        return `<div class="group" ${g.name ? `data-key="${esc(g.name)}"` : ""}>${head ? `<div class="group-head">${esc(head)}${n ? `<span class="n">${n}</span>` : ""}${g.name ? HANDLE : ""}</div>` : ""}<ul>${itemsHTML(g.items)}</ul></div>`;
       }).join("")
     : `<div class="empty">やることはありません 🌿</div>`;
   $("catEditList").innerHTML = state.todoCats.map((c) => `
-    <li class="store-row" data-cat="${esc(c)}">
-      <span class="nm">${esc(c)}</span>
+    <li class="store-row" data-cat="${esc(c)}" data-key="${esc(c)}">
+      ${HANDLE}<span class="nm">${esc(c)}</span>
       <button class="link" data-act="rename">名前変更</button>
       <button class="link" data-act="remove">削除</button>
     </li>`).join("") || `<li class="empty">分類がありません<br>「分類」やること の形で書いても作れます</li>`;
@@ -370,22 +444,30 @@ function render() {
     ? withItems.map((s) => {
         const n = s.items.filter((i) => !i.done).length;
         return `
-      <div class="group" data-store="${s.id}">
-        <div class="group-head">${esc(s.name)}${n ? `<span class="n">${n}</span>` : ""}</div>
+      <div class="group" data-store="${s.id}" data-key="${s.id}">
+        <div class="group-head">${esc(s.name)}${n ? `<span class="n">${n}</span>` : ""}${HANDLE}</div>
         <ul>${itemsHTML(s.items)}</ul>
       </div>`;
       }).join("")
     : `<div class="empty">買うものはありません 🛒</div>`;
   $("clearShop").classList.toggle("hidden", !state.stores.some((s) => s.items.some((i) => i.done)));
   $("storeEditList").innerHTML = state.stores.map((s) => `
-    <li class="store-row" data-id="${s.id}">
-      <span class="nm">${esc(s.name)}</span>
+    <li class="store-row" data-id="${s.id}" data-key="${s.id}">
+      ${HANDLE}<span class="nm">${esc(s.name)}</span>
       <button class="link" data-act="rename">名前変更</button>
       <button class="link" data-act="remove">削除</button>
     </li>`).join("") || `<li class="empty">お店がありません</li>`;
 
   save();
 }
+
+// 並べ替えをつなぐ
+const dropCats = (keys) => { state.todoCats = reorder(state.todoCats, (c) => c, keys); render(); };
+const dropStores = (keys) => { state.stores = reorder(state.stores, (s) => s.id, keys); render(); };
+sortable($("todoList"), dropCats);
+sortable($("catEditList"), dropCats);
+sortable($("stores"), dropStores);
+sortable($("storeEditList"), dropStores);
 
 // タブ切替
 document.querySelector(".tabs").addEventListener("click", (e) => {
