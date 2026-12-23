@@ -128,7 +128,9 @@
   .dragging { position: relative; z-index: 10; background: var(--card); box-shadow: 0 6px 20px rgba(0,0,0,.18); border-radius: 12px; opacity: .95; }
   .dragging .handle { cursor: grabbing; opacity: 1; color: var(--accent); }
   .sorting .group ul { display: none; }
-  li.item { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #todoList, #stores, li.item, li.item * {
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
   li.item.placeholder { opacity: .3; }
   li.item.ghost {
     position: fixed; z-index: 50; margin: 0; pointer-events: none; background: var(--card);
@@ -271,6 +273,7 @@
         <select id="snapSelect"></select>
         <button class="btn sub" id="snapRestore">この時点に戻す</button>
       </div>
+      <p class="note" style="text-align:right;margin:0">アプリの版：12/23-2</p>
     </div>
   </dialog>
 </div>
@@ -396,7 +399,9 @@ document.addEventListener("click", (e) => {             // ドラッグ直後の
 
 function itemDrag(listEl, chipsEl, apply) {
   let pending = null, act = null, timer = 0;
-  listEl.addEventListener("contextmenu", (e) => { if (pending || act) e.preventDefault(); });
+  // 長押しで文字選択やメニューが出ないようにする
+  listEl.addEventListener("contextmenu", (e) => { if (e.target.closest("li.item")) e.preventDefault(); });
+  listEl.addEventListener("selectstart", (e) => e.preventDefault());
   listEl.addEventListener("pointerdown", (e) => {
     const li = e.target.closest("li.item");
     if (!li || e.button > 0 || e.target.closest(".check, .del")) return;
@@ -418,6 +423,7 @@ function itemDrag(listEl, chipsEl, apply) {
   function begin() {
     const { li, x, y } = pending;
     pending = null;
+    getSelection()?.removeAllRanges();
     const r = li.getBoundingClientRect();
     const ghost = li.cloneNode(true);
     ghost.classList.add("ghost");
