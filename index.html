@@ -128,6 +128,14 @@
   .dragging { position: relative; z-index: 10; background: var(--card); box-shadow: 0 6px 20px rgba(0,0,0,.18); border-radius: 12px; opacity: .95; }
   .dragging .handle { cursor: grabbing; opacity: 1; color: var(--accent); }
   .sorting .group ul { display: none; }
+  li.item { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  li.item.placeholder { opacity: .3; }
+  li.item.ghost {
+    position: fixed; z-index: 50; margin: 0; pointer-events: none; background: var(--card);
+    border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.22); border-top: 0; transform: scale(1.03);
+  }
+  .chip.drop { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); transform: scale(1.1); }
+  .group.drop-into .group-head { color: var(--accent); }
   .sorting .group-head { padding-bottom: 12px; }
   .group li.item { border-top: 0; padding-top: 8px; padding-bottom: 8px; }
   .shop-foot { justify-content: space-between; padding: 0 6px; }
@@ -377,6 +385,93 @@ function sortable(container, onDrop) {
   });
 }
 
+// ===== 項目を長押しで別の分類・お店へ移す =====
+// スマホ：長押し（0.3秒）してから動かす。普通になぞるとスクロール。マウス：そのままドラッグ。
+// リストの中に落とす → その場所へ。入力欄の下の名前ボタンに落とす → その分類・お店の先頭へ。
+let itemDragging = false;
+document.addEventListener("touchmove", (e) => { if (itemDragging) e.preventDefault(); }, { passive: false });
+document.addEventListener("click", (e) => {             // ドラッグ直後のタップ（チェック）を無視
+  if (itemDrag.justDropped) { e.stopPropagation(); e.preventDefault(); itemDrag.justDropped = false; }
+}, true);
+
+function itemDrag(listEl, chipsEl, apply) {
+  let pending = null, act = null, timer = 0;
+  listEl.addEventListener("contextmenu", (e) => { if (pending || act) e.preventDefault(); });
+  listEl.addEventListener("pointerdown", (e) => {
+    const li = e.target.closest("li.item");
+    if (!li || e.button > 0 || e.target.closest(".check, .del")) return;
+    pending = { li, x: e.clientX, y: e.clientY, mouse: e.pointerType === "mouse" };
+    if (!pending.mouse) timer = setTimeout(() => begin(), 300);
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (act) { act.x = e.clientX; act.y = e.clientY; return; }
+    if (!pending) return;
+    const far = Math.hypot(e.clientX - pending.x, e.clientY - pending.y) > 8;
+    if (!far) return;
+    if (pending.mouse) { pending.x = e.clientX; pending.y = e.clientY; begin(); }
+    else { clearTimeout(timer); pending = null; }   // 長押し前に動いた → スクロール
+  });
+  const end = () => { clearTimeout(timer); pending = null; if (act) finish(); };
+  document.addEventListener("pointerup", end);
+  document.addEventListener("pointercancel", () => { clearTimeout(timer); pending = null; if (act) finish(true); });
+
+  function begin() {
+    const { li, x, y } = pending;
+    pending = null;
+    const r = li.getBoundingClientRect();
+    const ghost = li.cloneNode(true);
+    ghost.classList.add("ghost");
+    Object.assign(ghost.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px" });
+    document.body.appendChild(ghost);
+    li.classList.add("placeholder");
+    act = { li, ghost, x, y, dy: y - r.top, chip: null, raf: 0 };
+    itemDragging = true;
+    navigator.vibrate?.(12);
+    const tick = () => {
+      if (act.y < 70) scrollBy(0, -8); else if (act.y > innerHeight - 70) scrollBy(0, 8);
+      place();
+      act.raf = requestAnimationFrame(tick);
+    };
+    act.raf = requestAnimationFrame(tick);
+  }
+
+  function place() {
+    const { li, ghost, x, y } = act;
+    ghost.style.top = y - act.dy + "px";
+    const under = document.elementFromPoint(x, y);
+    const chip = under && chipsEl.contains(under) ? under.closest(".chip") : null;
+    if (chip !== act.chip) { act.chip?.classList.remove("drop"); chip?.classList.add("drop"); act.chip = chip; }
+    listEl.querySelectorAll(".drop-into").forEach((g) => g.classList.remove("drop-into"));
+    if (chip || !under || !listEl.contains(under)) return;
+    const target = under.closest("li.item");
+    if (target && target !== li) {
+      const r = target.getBoundingClientRect();
+      target.parentElement.insertBefore(li, y < r.top + r.height / 2 ? target : target.nextSibling);
+    } else if (!target) {
+      const g = under.closest("[data-gkey]");
+      if (g && !g.contains(li)) g.querySelector("ul").prepend(li);
+    }
+    li.closest("[data-gkey]")?.classList.add("drop-into");
+  }
+
+  function finish(cancelled) {
+    cancelAnimationFrame(act.raf);
+    const { li, ghost, chip } = act;
+    ghost.remove();
+    li.classList.remove("placeholder");
+    chip?.classList.remove("drop");
+    act = null;
+    itemDragging = false;
+    itemDrag.justDropped = true;
+    setTimeout(() => (itemDrag.justDropped = false), 400);
+    if (cancelled) return render();
+    if (chip) apply({ id: li.dataset.id, to: chip.dataset.gkey });
+    else apply({ groups: [...listEl.querySelectorAll("[data-gkey]")].map((g) => ({
+      key: g.dataset.gkey, ids: [...g.querySelectorAll("li.item")].map((x) => x.dataset.id) })) });
+    render();
+  }
+}
+
 // 見えている分だけ並べ替えて、見えていない（空の）ものの位置はそのままにする
 function reorder(arr, keyOf, keys) {
   const pos = new Set(keys);
@@ -410,8 +505,8 @@ function render() {
   const tgt = state.todoTarget || "";
   $("todoInput").placeholder = tgt ? `${tgt}のやること…` : "やることを追加…";
   $("todoChips").innerHTML = state.todoCats.length
-    ? [`<button class="chip ${!tgt ? "active" : ""}" data-cat="">分類なし</button>`,
-       ...state.todoCats.map((c) => `<button class="chip ${c === tgt ? "active" : ""}" data-cat="${esc(c)}">${esc(c)}</button>`)].join("")
+    ? [`<button class="chip ${!tgt ? "active" : ""}" data-cat="" data-gkey="">分類なし</button>`,
+       ...state.todoCats.map((c) => `<button class="chip ${c === tgt ? "active" : ""}" data-cat="${esc(c)}" data-gkey="${esc(c)}">${esc(c)}</button>`)].join("")
     : "";
   const groups = [{ name: "", items: state.todos.filter((t) => !t.cat) },
     ...state.todoCats.map((c) => ({ name: c, items: state.todos.filter((t) => t.cat === c) }))]
@@ -420,7 +515,7 @@ function render() {
     ? groups.map((g) => {
         const n = g.items.filter((i) => !i.done).length;
         const head = g.name || (groups.length > 1 ? "分類なし" : "");
-        return `<div class="group" ${g.name ? `data-key="${esc(g.name)}"` : ""}>${head ? `<div class="group-head">${esc(head)}${n ? `<span class="n">${n}</span>` : ""}${g.name ? HANDLE : ""}</div>` : ""}<ul>${itemsHTML(g.items)}</ul></div>`;
+        return `<div class="group" data-gkey="${esc(g.name)}" ${g.name ? `data-key="${esc(g.name)}"` : ""}>${head ? `<div class="group-head">${esc(head)}${n ? `<span class="n">${n}</span>` : ""}${g.name ? HANDLE : ""}</div>` : ""}<ul>${itemsHTML(g.items)}</ul></div>`;
       }).join("")
     : `<div class="empty">やることはありません 🌿</div>`;
   $("catEditList").innerHTML = state.todoCats.map((c) => `
@@ -438,13 +533,13 @@ function render() {
   const target = state.stores.find((s) => s.id === state.shopTarget);
   $("shopInput").placeholder = target ? `${target.name}で買うもの…` : "お店、買うもの（例：セリア、マグネット）";
   $("chips").innerHTML = state.stores.map((s) =>
-    `<button class="chip ${s.id === state.shopTarget ? "active" : ""}" data-id="${s.id}">${esc(s.name)}</button>`).join("");
+    `<button class="chip ${s.id === state.shopTarget ? "active" : ""}" data-id="${s.id}" data-gkey="${s.id}">${esc(s.name)}</button>`).join("");
   const withItems = state.stores.filter((s) => s.items.length);
   $("stores").innerHTML = withItems.length
     ? withItems.map((s) => {
         const n = s.items.filter((i) => !i.done).length;
         return `
-      <div class="group" data-store="${s.id}" data-key="${s.id}">
+      <div class="group" data-store="${s.id}" data-key="${s.id}" data-gkey="${s.id}">
         <div class="group-head">${esc(s.name)}${n ? `<span class="n">${n}</span>` : ""}${HANDLE}</div>
         <ul>${itemsHTML(s.items)}</ul>
       </div>`;
@@ -468,6 +563,31 @@ sortable($("todoList"), dropCats);
 sortable($("catEditList"), dropCats);
 sortable($("stores"), dropStores);
 sortable($("storeEditList"), dropStores);
+
+// 項目の移動をつなぐ
+itemDrag($("todoList"), $("todoChips"), (r) => {
+  const setCat = (t, c) => { if (c) t.cat = c; else delete t.cat; };
+  if (r.to !== undefined) {
+    const t = state.todos.find((x) => x.id === r.id);
+    setCat(t, r.to);
+    state.todos = [t, ...state.todos.filter((x) => x !== t)];
+  } else {
+    const byId = new Map(state.todos.map((t) => [t.id, t]));
+    const seen = new Set();
+    const out = r.groups.flatMap((g) => g.ids.map((id) => { const t = byId.get(id); setCat(t, g.key); seen.add(id); return t; }));
+    state.todos = [...out, ...state.todos.filter((t) => !seen.has(t.id))];
+  }
+});
+itemDrag($("stores"), $("chips"), (r) => {
+  const all = new Map(state.stores.flatMap((s) => s.items.map((i) => [i.id, i])));
+  if (r.to !== undefined) {
+    const it = all.get(r.id);
+    state.stores.forEach((s) => (s.items = s.items.filter((i) => i !== it)));
+    state.stores.find((s) => s.id === r.to).items.unshift(it);
+  } else {
+    for (const g of r.groups) state.stores.find((s) => s.id === g.key).items = g.ids.map((id) => all.get(id));
+  }
+});
 
 // タブ切替
 document.querySelector(".tabs").addEventListener("click", (e) => {
