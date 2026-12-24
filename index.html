@@ -282,7 +282,7 @@
         <select id="snapSelect"></select>
         <button class="btn sub" id="snapRestore">この時点に戻す</button>
       </div>
-      <p class="note" style="text-align:right;margin:0">アプリの版：12/24-2</p>
+      <p class="note" style="text-align:right;margin:0">アプリの版：12/24-3</p>
     </div>
   </dialog>
 </div>
@@ -849,12 +849,17 @@ async function shareToDrive() {
     toast("この端末では共有できないので、ダウンロードに保存しました");
     return;
   }
+  // ドライブはページ名や共有のタイトルをファイル名に使うことがあるので、共有の間だけ英数字の名前にする
+  const pageTitle = document.title;
+  document.title = name;
   try {
-    await navigator.share({ files: [file], title: name });   // ドライブはこの title をファイル名に使うことがあるので英数字に
+    await navigator.share({ files: [file], title: name, text: name });
     markSaved();
     toast("送りました");
   } catch (e) {
     if (e.name !== "AbortError") toast("送れませんでした：" + e.message);
+  } finally {
+    setTimeout(() => (document.title = pageTitle), 3000);
   }
 }
 
