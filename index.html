@@ -260,15 +260,14 @@
   <dialog class="data" id="dataDlg">
     <div class="card">
       <div class="dlg-head"><strong>データとバックアップ</strong><button class="del" id="dataClose" aria-label="閉じる">×</button></div>
-      <p class="note">データはこの端末のブラウザの中だけに保存されています。<br>最後にファイル保存した日時：<span id="lastFile">まだありません</span></p>
+      <p class="note">データはこの端末のブラウザの中だけに保存されています。<br>最後にドライブに保存した日時：<span id="lastFile">まだありません</span></p>
       <div class="row">
-        <button class="btn" id="exportBtn">ファイルに保存</button>
         <button class="btn" id="shareBtn">Google ドライブに保存</button>
         <button class="btn sub" id="importBtn">ファイルから復元</button>
         <input type="file" id="importFile" accept=".json,.txt,application/json,text/plain" class="hidden">
       </div>
       <p class="note" id="shareNote">「Google ドライブに保存」→ 出てきたメニューで「ドライブ」を選ぶと、ドライブに保存されます。復元はドライブからダウンロードしたファイルを「ファイルから復元」で。</p>
-      <label>バックアップファイルの自動保存
+      <label>ドライブ保存のお知らせ
         <select id="fileFreq">
           <option value="week">週に1回</option>
           <option value="day">1日1回</option>
@@ -276,13 +275,13 @@
           <option value="off">しない</option>
         </select>
       </label>
-      <p class="note">起動したときに、前回の保存からこの間隔がたっていて、内容が変わっていれば保存します（保存のときは Chrome のダウンロード表示が出ます）。</p>
+      <p class="note">起動したときに、前回の保存からこの間隔がたっていて内容が変わっていれば、画面の下に「ドライブに保存」ボタンを出します（共有のしくみ上、自動では送れないので 1 タップだけお願いします）。</p>
       <p class="note">起動するたびに、ブラウザ内にも最新 3 回分のバックアップを残しています。</p>
       <div class="row">
         <select id="snapSelect"></select>
         <button class="btn sub" id="snapRestore">この時点に戻す</button>
       </div>
-      <p class="note" style="text-align:right;margin:0">アプリの版：12/24-3</p>
+      <p class="note" style="text-align:right;margin:0">アプリの版：12/24-4</p>
     </div>
   </dialog>
 </div>
@@ -829,7 +828,8 @@ function toast(msg, btnText, onBtn) {
   b.onclick = () => { onBtn && onBtn(); $("toast").classList.add("hidden"); };
   $("toast").classList.remove("hidden");
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => $("toast").classList.add("hidden"), btnText ? 8000 : 3000);
+  toast.t = setTimeout(() => $("toast").classList.add("hidden"), toast.long ? 20000 : btnText ? 8000 : 3000);
+  toast.long = false;
 }
 
 const backupBody = () =>
@@ -902,7 +902,6 @@ $("dataOpen").addEventListener("click", () => { renderData(); $("dataDlg").showM
 $("dataClose").addEventListener("click", () => $("dataDlg").close());
 $("dataDlg").addEventListener("click", (e) => { if (e.target === $("dataDlg")) $("dataDlg").close(); });
 
-$("exportBtn").addEventListener("click", () => { exportFile(); toast("バックアップファイルを保存しました"); });
 $("shareBtn").addEventListener("click", shareToDrive);
 $("importBtn").addEventListener("click", () => $("importFile").click());
 $("importFile").addEventListener("change", async (e) => {
@@ -937,8 +936,8 @@ function startupBackup() {
   const gap = { launch: 0, day: 20 * 3600e3, week: 6.5 * 86400e3 }[meta.fileFreq];
   const due = gap !== undefined && (!meta.lastFile || Date.now() - new Date(meta.lastFile) >= gap);
   if (due && now !== meta.lastFileData && !isEmpty) {
-    try { exportFile(); }
-    catch { toast("バックアップを保存できませんでした", "今すぐ保存", exportFile); }
+    toast.long = true;
+    toast("バックアップをドライブに保存しますか？", "ドライブに保存", shareToDrive);
   }
   renderData();
 }
