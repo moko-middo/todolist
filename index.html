@@ -282,7 +282,7 @@
         <select id="snapSelect"></select>
         <button class="btn sub" id="snapRestore">この時点に戻す</button>
       </div>
-      <p class="note" style="text-align:right;margin:0">アプリの版：12/24-1</p>
+      <p class="note" style="text-align:right;margin:0">アプリの版：12/24-2</p>
     </div>
   </dialog>
 </div>
@@ -842,14 +842,15 @@ const markSaved = () => {
 
 // 共有メニュー経由で Google ドライブなどへ（Android は .json を共有できないので .txt にする）
 async function shareToDrive() {
-  const file = new File([backupBody()], `todolist-backup-${stamp()}.txt`, { type: "text/plain" });
+  const name = `todolist-backup-${stamp()}.txt`;
+  const file = new File([backupBody()], name, { type: "text/plain" });
   if (!navigator.canShare?.({ files: [file] })) {
     exportFile();
     toast("この端末では共有できないので、ダウンロードに保存しました");
     return;
   }
   try {
-    await navigator.share({ files: [file], title: "きょうのリスト バックアップ" });
+    await navigator.share({ files: [file], title: name });   // ドライブはこの title をファイル名に使うことがあるので英数字に
     markSaved();
     toast("送りました");
   } catch (e) {
